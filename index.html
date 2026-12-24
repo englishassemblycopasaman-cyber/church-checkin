@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Church Check-in</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px;
+         background: #eef2f8; color: #1f2a3d; font-family: Arial, sans-serif; }
+  .card { width: 100%; max-width: 400px; background: #fff; border-radius: 14px; padding: 28px 22px;
+          box-shadow: 0 2px 12px rgba(31, 56, 100, .12); text-align: center; }
+  h1 { margin: 0 0 4px; font-size: 22px; color: #1f3864; }
+  .service { margin: 0 0 22px; color: #5b6577; }
+  label { display: block; margin-bottom: 8px; font-weight: bold; text-align: left; }
+  input, select { width: 100%; padding: 14px; font-size: 18px; border: 1px solid #b9c2d0; border-radius: 8px; margin-bottom: 14px; }
+  button { width: 100%; padding: 15px; font-size: 18px; font-weight: bold; color: #fff; background: #1f3864;
+           border: 0; border-radius: 8px; margin-bottom: 10px; cursor: pointer; }
+  button.plain { background: #e4e9f2; color: #1f3864; }
+  button:disabled { opacity: .55; }
+  .message { margin: 0 0 16px; font-size: 17px; line-height: 1.4; }
+  .big { font-size: 46px; line-height: 1; margin-bottom: 10px; color: #1b7f4b; }
+  .theme { margin: 0 0 16px; font-size: 15px; line-height: 1.4; font-style: italic; color: #1f3864; }
+  .hide { display: none; }
+</style>
+</head>
+<body>
+<main class="card">
+  <h1 id="church">Check-in</h1>
+  <p class="service" id="service">Loading...</p>
+
+  <div id="closed" class="hide">
+    <p class="message" id="hours">Check-in opens during service hours. Please scan again when the service starts.</p>
+    <button type="button" data-new>New member? Register here</button>
+  </div>
+
+  <div id="start" class="hide">
+    <p class="message">Please choose an option.</p>
+    <button type="button" data-new>Register and Check In</button>
+    <button type="button" id="isMember">Check In Only</button>
+    <button type="button" id="isVisitor">Visitor Check In</button>
+  </div>
+
+  <form id="phoneForm" class="hide">
+    <label for="phone">Your phone number</label>
+    <input id="phone" type="tel" inputmode="tel" autocomplete="tel" required>
+    <button id="go" type="submit">Check in</button>
+    <button type="button" class="plain" data-reset>Back</button>
+  </form>
+
+  <form id="registerForm" class="hide">
+    <p class="message" id="registerNote"></p>
+    <label for="regName">Full name</label>
+    <input id="regName" type="text" autocomplete="name" maxlength="60" required>
+    <label for="regPhone">Phone number</label>
+    <input id="regPhone" type="tel" inputmode="tel" autocomplete="tel" required>
+    <label for="regGender">Gender</label>
+    <select id="regGender" required>
+      <option value="">Choose</option>
+      <option>Male</option>
+      <option>Female</option>
+    </select>
+    <label for="regGroup">Group</label>
+    <select id="regGroup" required></select>
+    <label for="regCell">Name of cell</label>
+    <select id="regCell" required></select>
+    <label for="regPosition">Position in church</label>
+    <select id="regPosition" required></select>
+    <label for="regAddress">Residential address</label>
+    <input id="regAddress" type="text" autocomplete="street-address" maxlength="120" required>
+    <button type="submit" id="regSubmit">Register and check in</button>
+    <button type="button" class="plain" data-reset>Back</button>
+  </form>
+
+  <form id="visitorForm" class="hide">
+    <p class="message">Welcome! Please tell us your name.</p>
+    <label for="visitor">Your full name</label>
+    <input id="visitor" type="text" autocomplete="name" maxlength="60" required>
+    <label for="visitorPhone">Phone number (optional)</label>
+    <input id="visitorPhone" type="tel" inputmode="tel" autocomplete="tel">
+    <button type="submit">Check in as visitor</button>
+    <button type="button" class="plain" data-reset>Back</button>
+  </form>
+
+  <div id="choose" class="hide">
+    <p class="message">Who are you checking in?</p>
+    <div id="people"></div>
+    <button type="button" class="plain" data-new>Register someone new</button>
+    <button type="button" class="plain" data-reset>Done</button>
+  </div>
+
+  <div id="result" class="hide">
+    <div class="big" id="tick">&#10003;</div>
+    <p class="message" id="resultText"></p>
+    <p class="theme" id="themeNote"></p>
+    <button type="button" class="plain" id="resultBack" data-reset>Check in someone else</button>
+  </div>
+</main>
+
+<script>
+  var API_URL = 'https://script.google.com/macros/s/AKfycby24nzHuUfaGoOMe7s5pHgfZPjZ4KRPAgaJV1vlUN4UTZIDFhxwoi1mkVp5-qXXyN472g/exec';
+  function remote(ok, bad) {
+    var r = {
+      withSuccessHandler: function (f) { return remote(f, bad); },
+      withFailureHandler: function (f) { return remote(ok, f); }
+    };
+    ['getInfo', 'checkIn'].forEach(function (fn) {
+      r[fn] = function () {
+        fetch(API_URL, {
+          method: 'POST',
+          credentials: 'omit',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ fn: fn, args: Array.prototype.slice.call(arguments) })
+        }).then(function (res) { return res.json(); }).then(function (data) {
+          if (data.status === 'error') throw new Error('server');
+          ok(data);
+        }).catch(bad);
+      };
+    });
+    return r;
+  }
+  var google = { script: { run: remote() } };
+</script>
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  var theme = '';
+  var home = 'start';
+  var panels = ['closed', 'start', 'phoneForm', 'registerForm', 'visitorForm', 'choose', 'result'];
+
+  function show(id) {
+    panels.forEach(function (p) { $(p).classList.toggle('hide', p !== id); });
+  }
+  function done(text, ok) {
+    $('tick').className = ok ? 'big' : 'hide';
+    $('resultText').textContent = text;
+    $('themeNote').textContent = ok && theme ? 'Our 2026 theme: ' + theme + '.' : '';
+    show('result');
+  }
+  function fill(id, items) {
+    $(id).appendChild(new Option('Choose', ''));
+    items.forEach(function (item) { $(id).appendChild(new Option(item, item)); });
+  }
+  function openRegister(note) {
+    $('registerNote').textContent = note;
+    $('regPhone').value = $('phone').value;
+    show('registerForm');
+  }
+  function remember(value) {
+    try { localStorage.setItem('checkinPhone', value); } catch (e) {}
+  }
+  function recall() {
+    try { return localStorage.getItem('checkinPhone') || ''; } catch (e) { return ''; }
+  }
+
+  function send(req) {
+    var buttons = document.querySelectorAll('button');
+    buttons.forEach(function (b) { b.disabled = true; });
+    google.script.run
+      .withSuccessHandler(function (res) { buttons.forEach(function (b) { b.disabled = false; }); handle(res); })
+      .withFailureHandler(function () {
+        buttons.forEach(function (b) { b.disabled = false; });
+        done('Something went wrong. Please try again.', false);
+      })
+      .checkIn(req);
+  }
+
+  function handle(res) {
+    if (res.status === 'ok') {
+      remember($('phone').value);
+      var welcome = 'You are warmly welcome, ' + res.name + '! You are checked in for ' + res.service +
+        '. We are so glad to worship with you today.';
+      if (res.type === 'Visitor') welcome += ' Thank you for visiting us, and may you feel at home in the house of God.';
+      done(welcome, true);
+    } else if (res.status === 'registered') {
+      remember($('phone').value);
+      done('You are warmly welcome, ' + res.name + '! You are now registered. Please scan again during service hours to check in.', true);
+    } else if (res.status === 'already') {
+      done(res.name + ', you are already checked in for this service.', true);
+    } else if (res.status === 'unknown') {
+      openRegister("We couldn't find that number. Please register once and you're all set.");
+    } else if (res.status === 'choose') {
+      remember($('phone').value);
+      var box = $('people');
+      box.textContent = '';
+      res.people.forEach(function (p) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = p.name;
+        b.onclick = function () { send({ phone: $('phone').value, row: p.row }); };
+        box.appendChild(b);
+      });
+      show('choose');
+    } else if (res.status === 'invalid') {
+      done('Please check your details and try again.', false);
+    } else if (res.status === 'full') {
+      done('The register is full. Please see an usher.', false);
+    } else if (res.status === 'closed') {
+      done('Check-in is closed right now. Please scan again during the service.', false);
+    } else {
+      done('Many people are checking in. Please try again in a moment.', false);
+    }
+  }
+
+  $('isMember').onclick = function () { show('phoneForm'); };
+  $('isVisitor').onclick = function () { show('visitorForm'); };
+  $('phoneForm').onsubmit = function (e) { e.preventDefault(); send({ phone: $('phone').value }); };
+  $('registerForm').onsubmit = function (e) {
+    e.preventDefault();
+    $('phone').value = $('regPhone').value;
+    send({ register: {
+      name: $('regName').value, phone: $('regPhone').value, gender: $('regGender').value,
+      group: $('regGroup').value, cell: $('regCell').value,
+      position: $('regPosition').value, address: $('regAddress').value
+    } });
+  };
+  $('visitorForm').onsubmit = function (e) {
+    e.preventDefault();
+    send({ phone: $('visitorPhone').value, visitorName: $('visitor').value });
+  };
+  document.querySelectorAll('[data-new]').forEach(function (b) {
+    b.onclick = function () { openRegister('Welcome! Please register once and you are all set.'); };
+  });
+  document.querySelectorAll('[data-reset]').forEach(function (b) {
+    b.onclick = function () {
+      ['visitor', 'visitorPhone', 'regName', 'regGender', 'regGroup', 'regCell', 'regPosition', 'regAddress'].forEach(function (id) { $(id).value = ''; });
+      show(home);
+    };
+  });
+
+  google.script.run
+    .withSuccessHandler(function (info) {
+      $('church').textContent = info.church;
+      theme = info.theme;
+      fill('regGroup', info.groups);
+      fill('regCell', info.cells);
+      fill('regPosition', info.positions);
+      if (info.service) {
+        $('service').textContent = info.service;
+        $('phone').value = recall();
+        show('start');
+      } else {
+        home = 'closed';
+        if (info.hours.length) {
+          $('hours').textContent = 'Check-in opens ' + info.hours.join(' and ') + '. Please scan again then.';
+        }
+        $('service').textContent = 'Check-in is closed';
+        $('regSubmit').textContent = 'Register';
+        $('resultBack').textContent = 'Back';
+        show('closed');
+      }
+    })
+    .withFailureHandler(function () { $('service').textContent = 'Could not load. Please scan again.'; })
+    .getInfo();
+</script>
+</body>
+</html>
