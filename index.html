@@ -36,8 +36,8 @@
 
   <div id="start" class="hide">
     <p class="message">Please choose an option.</p>
-    <button type="button" data-new>Register and Check In</button>
-    <button type="button" id="isMember">Check In Only</button>
+    <button type="button" data-new>Register</button>
+    <button type="button" id="isMember">Check In</button>
     <button type="button" id="isVisitor">Visitor Check In</button>
   </div>
 
@@ -68,7 +68,7 @@
     <select id="regPosition" required></select>
     <label for="regAddress">Residential address</label>
     <input id="regAddress" type="text" autocomplete="street-address" maxlength="120" required>
-    <button type="submit" id="regSubmit">Register and check in</button>
+    <button type="submit" id="regSubmit">Register</button>
     <button type="button" class="plain" data-reset>Back</button>
   </form>
 
@@ -93,6 +93,7 @@
     <div class="big" id="tick">&#10003;</div>
     <p class="message" id="resultText"></p>
     <p class="theme" id="themeNote"></p>
+    <button type="button" id="resultCheckIn">Check In</button>
     <button type="button" class="plain" id="resultBack" data-reset>Check in someone else</button>
   </div>
 </main>
@@ -130,10 +131,11 @@
   function show(id) {
     panels.forEach(function (p) { $(p).classList.toggle('hide', p !== id); });
   }
-  function done(text, ok) {
+  function done(text, ok, canCheckIn) {
     $('tick').className = ok ? 'big' : 'hide';
     $('resultText').textContent = text;
     $('themeNote').textContent = ok && theme ? 'Our 2026 theme: ' + theme + '.' : '';
+    $('resultCheckIn').className = canCheckIn && home === 'start' ? '' : 'hide';
     show('result');
   }
   function fill(id, items) {
@@ -145,11 +147,9 @@
     $('regPhone').value = $('phone').value;
     show('registerForm');
   }
-  function remember(value) {
-    try { localStorage.setItem('checkinPhone', value); } catch (e) {}
-  }
-  function recall() {
-    try { return localStorage.getItem('checkinPhone') || ''; } catch (e) { return ''; }
+  function openCheckIn() {
+    $('phone').value = '';
+    show('phoneForm');
   }
 
   function send(req) {
@@ -166,20 +166,24 @@
 
   function handle(res) {
     if (res.status === 'ok') {
-      remember($('phone').value);
       var welcome = 'You are warmly welcome, ' + res.name + '! You are checked in for ' + res.service +
         '. We are so glad to worship with you today.';
       if (res.type === 'Visitor') welcome += ' Thank you for visiting us, and may you feel at home in the house of God.';
       done(welcome, true);
     } else if (res.status === 'registered') {
-      remember($('phone').value);
-      done('You are warmly welcome, ' + res.name + '! You are now registered. Please scan again during service hours to check in.', true);
+      done('You are warmly welcome, ' + res.name + '! You are now registered. ' + (home === 'start' ?
+        'Please tap Check In and type your phone number.' :
+        'Please scan again during service hours to check in with your phone number.'), true, true);
+    } else if (res.status === 'duplicate') {
+      done(res.samePhone ?
+        res.name + ' is already registered. There is no need to register again. Please use Check In with this phone number.' :
+        res.name + ' is already registered with a different phone number. If that is you, please use Check In with that number. If not, please see an usher.',
+        false, true);
     } else if (res.status === 'already') {
       done(res.name + ', you are already checked in for this service.', true);
     } else if (res.status === 'unknown') {
-      openRegister("We couldn't find that number. Please register once and you're all set.");
+      openRegister("We couldn't find that number. If you are new, please register. If you have registered before, go back and check the number.");
     } else if (res.status === 'choose') {
-      remember($('phone').value);
       var box = $('people');
       box.textContent = '';
       res.people.forEach(function (p) {
@@ -201,12 +205,12 @@
     }
   }
 
-  $('isMember').onclick = function () { show('phoneForm'); };
+  $('isMember').onclick = openCheckIn;
+  $('resultCheckIn').onclick = openCheckIn;
   $('isVisitor').onclick = function () { show('visitorForm'); };
   $('phoneForm').onsubmit = function (e) { e.preventDefault(); send({ phone: $('phone').value }); };
   $('registerForm').onsubmit = function (e) {
     e.preventDefault();
-    $('phone').value = $('regPhone').value;
     send({ register: {
       name: $('regName').value, phone: $('regPhone').value, gender: $('regGender').value,
       group: $('regGroup').value, cell: $('regCell').value,
@@ -222,7 +226,7 @@
   });
   document.querySelectorAll('[data-reset]').forEach(function (b) {
     b.onclick = function () {
-      ['visitor', 'visitorPhone', 'regName', 'regGender', 'regGroup', 'regCell', 'regPosition', 'regAddress'].forEach(function (id) { $(id).value = ''; });
+      ['phone', 'visitor', 'visitorPhone', 'regName', 'regPhone', 'regGender', 'regGroup', 'regCell', 'regPosition', 'regAddress'].forEach(function (id) { $(id).value = ''; });
       show(home);
     };
   });
@@ -236,7 +240,6 @@
       fill('regPosition', info.positions);
       if (info.service) {
         $('service').textContent = info.service;
-        $('phone').value = recall();
         show('start');
       } else {
         home = 'closed';
@@ -244,7 +247,6 @@
           $('hours').textContent = 'Check-in opens ' + info.hours.join(' and ') + '. Please scan again then.';
         }
         $('service').textContent = 'Check-in is closed';
-        $('regSubmit').textContent = 'Register';
         $('resultBack').textContent = 'Back';
         show('closed');
       }
