@@ -69,7 +69,7 @@
     <label for="regAddress">Residential address</label>
     <input id="regAddress" type="text" autocomplete="street-address" maxlength="120" required>
     <button type="submit" id="regSubmit">Register</button>
-    <button type="button" class="plain" data-reset>Back</button>
+    <button type="button" class="plain" id="regBack" data-reset>Back</button>
   </form>
 
   <form id="visitorForm" class="hide">
@@ -126,6 +126,8 @@
   var $ = function (id) { return document.getElementById(id); };
   var theme = '';
   var home = 'start';
+  // The shared ?register link only registers members; it never offers check-in
+  var registerOnly = location.search.indexOf('register') >= 0;
   var panels = ['closed', 'start', 'phoneForm', 'registerForm', 'visitorForm', 'choose', 'result'];
 
   function show(id) {
@@ -173,7 +175,7 @@
     } else if (res.status === 'registered') {
       done('You are warmly welcome, ' + res.name + '! You are now registered. ' + (home === 'start' ?
         'Please tap Check In and type your phone number.' :
-        'Please scan again during service hours to check in with your phone number.'), true, true);
+        'At church, scan the QR code during service hours and check in with your phone number.'), true, true);
     } else if (res.status === 'duplicate') {
       done(res.samePhone ?
         res.name + ' is already registered. There is no need to register again. Please use Check In with this phone number.' :
@@ -238,7 +240,14 @@
       fill('regGroup', info.groups);
       fill('regCell', info.cells);
       fill('regPosition', info.positions);
-      if (info.service) {
+      if (registerOnly) {
+        home = 'registerForm';
+        document.title = 'Member Registration';
+        $('service').textContent = 'Member registration';
+        $('regBack').className = 'hide';
+        $('resultBack').textContent = 'Back';
+        openRegister('Welcome! Please register once. Check-in is done at church during service hours.');
+      } else if (info.service) {
         $('service').textContent = info.service;
         show('start');
       } else {
